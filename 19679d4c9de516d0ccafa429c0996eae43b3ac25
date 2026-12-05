@@ -1,0 +1,36 @@
+{
+  "base": "b3c7511797b97feb8b67cb7a98ee2b3d6ccf75e5",
+  "commit": "cf9fb3a79497d1baaf4b2821a2650bf9598aa00c",
+  "cost_usd": 1.0313151999999999,
+  "findings": [
+    {
+      "file": "sandbox/lima/lima.go",
+      "line": 332,
+      "message": "cf9fb3a changes Exec so it stops holding the lock while the guest command runs, but no test exercises this. For example, nothing checks that Stop or List returns while a long `sleep` Exec is in flight. A later refactor that brings back `defer unlock()` would pass every check.",
+      "severity": "advice"
+    },
+    {
+      "file": "README.md",
+      "line": 65,
+      "message": "The README still says \"Operations serialize across processes sharing a home\", right after describing Exec. Since cf9fb3a, Exec runs concurrently with Stop and Delete, so a running command can be cut off by a concurrent Stop or Delete. The docs should say so.",
+      "severity": "advice"
+    },
+    {
+      "file": "sandbox/lima/lima.go",
+      "line": 234,
+      "message": "Create holds the home-wide lock through `limactl create`, which includes the image download, and Start holds it through `limactl start`, which waits for the guest to boot. During that time Stop, Delete, List, Inspect and Exec on every other VM in the home block for minutes. That is the same starvation cf9fb3a fixed for Exec, so the commit's claim that these operations \"stay usable\" only holds while Exec is running.",
+      "severity": "advice"
+    },
+    {
+      "file": "sandbox/network_vm_test.go",
+      "line": 83,
+      "message": "When STACK_TEST_VPN_IP is unset, the test falls back to 127.0.0.2. On macOS, only 127.0.0.1 is assigned to lo0 by default, so freePort fails with \"can't assign requested address\" unless someone runs `ifconfig lo0 alias 127.0.0.2` first. As a result, explicit_ingress fails on a stock Mac (the only supported platform), and the README does not mention this setup step.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "The range adds a Lima-backed local VM sandbox library. Its last commit releases the home lock before Exec runs the guest command. The design is sound, but three things need attention: the new Exec concurrency has no test, the README still says all operations serialize, and the VPN-binding acceptance test fails on a stock Mac.",
+  "tree": "19679d4c9de516d0ccafa429c0996eae43b3ac25",
+  "version": 1
+}
