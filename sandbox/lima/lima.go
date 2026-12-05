@@ -340,8 +340,8 @@ func (b *Backend) Exec(ctx context.Context, name string, args ...string) (string
 	if err != nil {
 		return "", err
 	}
-	defer unlock()
 	vm, err := b.inspect(ctx, name)
+	unlock()
 	if err != nil {
 		return "", err
 	}
