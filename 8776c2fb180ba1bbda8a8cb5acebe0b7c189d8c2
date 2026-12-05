@@ -1,0 +1,42 @@
+{
+  "base": "b3c7511797b97feb8b67cb7a98ee2b3d6ccf75e5",
+  "commit": "2194dd751a02beafae659ec8cc3f24e97c40e977",
+  "cost_usd": 1.1369568,
+  "findings": [
+    {
+      "file": "sandbox/lima/lima.go",
+      "line": 332,
+      "message": "Exec holds the home-wide flock for as long as the guest command runs. A long-running or hung command, such as a server or build, blocks Stop, Delete, List and Create for every VM sharing that home, across processes. Only that caller's ctx can end it. Release the lock after the state check, before running `limactl shell`.",
+      "severity": "blocking"
+    },
+    {
+      "file": "sandbox/lima/lima.go",
+      "line": 283,
+      "message": "transition holds the global lock through `limactl start`, which waits for readiness and downloads the image on first boot, so it can take minutes. While it runs, Inspect and List of unrelated VMs block. Consider locking per VM, or locking only the metadata/state checks.",
+      "severity": "advice"
+    },
+    {
+      "file": "sandbox/sandbox.go",
+      "line": 16,
+      "message": "ValidateName accepts names with a trailing hyphen or consecutive hyphens (e.g. `dev-`, `a--b`). As far as I know, Lima's instance-name rules reject these. Create writes the metadata and YAML first, so `limactl create` then fails and leaves an orphaned record. A retry with a different spec then returns ErrConflict. Match Lima's rule (alphanumeric segments separated by single hyphens) and add a test case.",
+      "severity": "advice"
+    },
+    {
+      "file": "sandbox/vm_test.go",
+      "line": 194,
+      "message": "cancelled_create cancels the context before calling Create, so it fails in lock() before any metadata is written. The documented behaviour (ownership is recorded before Lima runs, so an interrupted create can be deleted by name) is never tested. Cancel during `limactl create`, or test the leftover metadata+Delete path directly.",
+      "severity": "advice"
+    },
+    {
+      "file": "sandbox/lima/lima.go",
+      "line": 372,
+      "message": "The image URL pins a dated directory (`release-20260518`) on cloud-images.ubuntu.com. Ubuntu removes old release serials over time, and when it does, the first Start of every new VM will fail to download. Plan a way to update the pin, or point the URL at a source that keeps old images.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "The commit adds a sandbox package with a Lima/VZ backend for local Ubuntu VMs: create, start, stop, list, delete and exec, with ports published only when asked. It also adds god hooks and CI. The design is mostly sound, but holding the home-wide lock during Exec can block Stop and Delete with no way to interrupt, and name validation accepts names that Lima rejects.",
+  "tree": "8776c2fb180ba1bbda8a8cb5acebe0b7c189d8c2",
+  "version": 1
+}
