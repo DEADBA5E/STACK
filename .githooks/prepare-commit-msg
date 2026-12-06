@@ -1,0 +1,2 @@
+#!/bin/sh
+exec god hook prepare-commit-msg "$@"

@@ -1,0 +1,60 @@
+package vm
+
+const (
+	Running State = "running"
+	Stopped State = "stopped"
+	Unknown State = "unknown"
+)
+
+var (
+	ErrConflict    = errors.New("VM conflict")
+	ErrInvalid     = errors.New("invalid VM configuration")
+	ErrNotFound    = errors.New("VM not found")
+	ErrUnsupported = errors.New("unsupported VM configuration")
+)
+
+type Instance struct {
+	Name  string `json:"name"`
+	Spec  Spec   `json:"spec"`
+	State State  `json:"state"`
+}
+
+type Network struct {
+	Publish []Port `json:"publish,omitempty"`
+}
+
+// ! TCP listeners default to host loopback. HostIP can select an existing host VPN address.
+type Port struct {
+	Guest  uint16 `json:"guest"`
+	Host   uint16 `json:"host"`
+	HostIP string `json:"host_ip,omitempty"`
+}
+
+// ! GB is decimal (1,000,000,000 bytes); disk is virtual capacity, not reserved host space.
+type Spec struct {
+	DiskGB   uint32  `json:"disk_gb"`
+	MemoryGB uint32  `json:"memory_gb"`
+	Network  Network `json:"network"`
+	OS       string  `json:"os"`
+	VCPUs    uint16  `json:"vcpus"`
+}
+
+type State string
+
+type VM interface {
+	Create(context.Context, string, Spec) (Instance, error)
+	Delete(context.Context, string) error
+	Exec(context.Context, string, ...string) (string, error)
+	Inspect(context.Context, string) (Instance, error)
+	List(context.Context) ([]Instance, error)
+	Start(context.Context, string) error
+	Stop(context.Context, string) error
+}
+
+func DefaultSpec() Spec
+
+func ValidateName(name string) error
+
+func (n Network) Validate() error
+
+func (s Spec) Validate() error

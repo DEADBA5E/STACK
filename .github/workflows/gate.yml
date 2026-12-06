@@ -1,0 +1,51 @@
+name: gate
+
+on:
+  pull_request_target:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BASE_REF: ${{ github.base_ref }}
+      BASE_REPO: ${{ github.event.pull_request.base.repo.full_name }}
+      GH_TOKEN: ${{ github.token }}
+      GOTOOLCHAIN: local
+      HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fetch the pull request's commits and this repository's reviews
+        run: |
+          repo="https://x-access-token:$GH_TOKEN@github.com/$BASE_REPO.git"
+          head="https://github.com/$HEAD_REPO.git"
+          if [ "$HEAD_REPO" = "$BASE_REPO" ]; then head="$repo"; fi
+          git fetch --no-tags "$head" "$HEAD_SHA"
+          status=0
+          git ls-remote --exit-code "$repo" refs/notes/god-review > /dev/null || status=$?
+          case $status in
+            0) git fetch "$repo" '+refs/notes/god-review:refs/notes/god-review' ;;
+            2) echo "no reviews pushed yet" ;;
+            *) exit "$status" ;;
+          esac
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build god from the base branch
+        run: go build -o "$RUNNER_TEMP/god" github.com/DEADBA5E/C0DE/cmd/god
+      - name: Check commit messages
+        run: '"$RUNNER_TEMP/god" commits -base "origin/$BASE_REF" "$HEAD_SHA"'
+      - name: Verify review and contract approval
+        run: '"$RUNNER_TEMP/god" review verify -base "origin/$BASE_REF" "$HEAD_SHA"'
