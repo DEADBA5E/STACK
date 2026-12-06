@@ -1,4 +1,4 @@
-package sandbox_test
+package vm_test
 
 import (
 	"context"
@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DEADBA5E/stack/sandbox"
-	"github.com/DEADBA5E/stack/sandbox/lima"
+	"github.com/DEADBA5E/stack/vm"
+	"github.com/DEADBA5E/stack/vm/lima"
 )
 
 func freePort(t *testing.T, ip string) uint16 {
@@ -83,8 +83,8 @@ func TestVMNetwork(t *testing.T) {
 			selectedIP = "127.0.0.2"
 		}
 		localhostPort, selectedPort := freePort(t, "127.0.0.1"), freePort(t, selectedIP)
-		spec := sandbox.DefaultSpec()
-		spec.Network.Publish = []sandbox.Port{{Guest: 8080, Host: localhostPort}, {Guest: 8082, Host: selectedPort, HostIP: selectedIP}}
+		spec := vm.DefaultSpec()
+		spec.Network.Publish = []vm.Port{{Guest: 8080, Host: localhostPort}, {Guest: 8082, Host: selectedPort, HostIP: selectedIP}}
 		requireVM(t, ctx, f, spec)
 		for range 2 {
 			if err := f.Start(ctx, "acceptance"); err != nil {
@@ -126,7 +126,7 @@ func TestVMNetwork(t *testing.T) {
 	t.Run("default_no_ingress", func(t *testing.T) {
 		f := newVMFixture(t)
 		ctx := vmContext(t)
-		requireVM(t, ctx, f, sandbox.DefaultSpec())
+		requireVM(t, ctx, f, vm.DefaultSpec())
 		if err := f.Start(ctx, "acceptance"); err != nil {
 			t.Fatal(err)
 		}

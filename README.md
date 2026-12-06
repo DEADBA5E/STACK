@@ -6,10 +6,10 @@ Ubuntu 24.04, and the host's ARM64 or x86-64 architecture.
 ```go
 backend, err := lima.New("/absolute/path/to/dedicated-lima-home")
 // Handle err.
-spec := sandbox.DefaultSpec()
-spec.Network.Publish = []sandbox.Port{{Guest: 80, Host: 8080}}
-vm, err := backend.Create(ctx, "dev", spec)
-// Handle err, then backend.Start(ctx, vm.Name).
+spec := vm.DefaultSpec()
+spec.Network.Publish = []vm.Port{{Guest: 80, Host: 8080}}
+instance, err := backend.Create(ctx, "dev", spec)
+// Handle err, then backend.Start(ctx, instance.Name).
 ```
 
 Install Lima (`brew install lima`). Use a new, dedicated directory; the backend
@@ -53,7 +53,7 @@ or outbound isolation, nor configure public router forwarding.
 
 ## Lifecycle
 
-`Backend` provides create, inspect, list, start, stop and delete. Create returns a
+`vm.VM` provides create, inspect, list, start, stop, delete and exec. Create returns a
 stopped VM. Repeating a name/spec returns the existing VM; changing its spec
 returns `ErrConflict`. Empty lists, omitted localhost IPs and reordered ports are
 compared canonically. Inspect reports the originally supplied spec.
@@ -62,7 +62,8 @@ Start waits for Lima readiness. Start/stop are idempotent for existing VMs;
 missing VMs return `ErrNotFound`. Stop preserves data. Delete removes the VM and
 disk, including when running, and succeeds if absent. List returns only owned VMs
 sorted by name. `Exec` runs a command in a running guest without host-shell
-interpolation. Operations serialize across processes sharing a home.
+interpolation. Other operations serialize across processes sharing a home; a
+running `Exec` does not hold the lock, so a concurrent stop or delete ends it.
 
 Cancellation returns a context error; inspect before retrying because operations
 may already have taken effect. Creation records ownership before invoking Lima
@@ -86,7 +87,7 @@ go tool god fix
 go tool god vet
 go tool god test
 go tool god contract check
-STACK_VM_TEST=1 go test ./sandbox -run '^TestVM' -v -timeout 30m
+STACK_VM_TEST=1 go test ./vm -run '^TestVM' -v -timeout 30m
 ```
 
 VM tests opt in because they download an image and boot real guests. Each fixture

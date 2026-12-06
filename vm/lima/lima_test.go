@@ -9,15 +9,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DEADBA5E/stack/sandbox"
+	"github.com/DEADBA5E/stack/vm"
 	"github.com/cockroachdb/errors"
 )
 
 func TestConfig(t *testing.T) {
 	t.Run("ingress", func(t *testing.T) {
-		for name, spec := range map[string]sandbox.Spec{
-			"private":   sandbox.DefaultSpec(),
-			"published": {DiskGB: 20, MemoryGB: 4, Network: sandbox.Network{Publish: []sandbox.Port{{Guest: 80, Host: 8080}, {Guest: 443, Host: 8443, HostIP: "100.64.0.5"}}}, OS: "ubuntu-24.04", VCPUs: 2},
+		for name, spec := range map[string]vm.Spec{
+			"private":   vm.DefaultSpec(),
+			"published": {DiskGB: 20, MemoryGB: 4, Network: vm.Network{Publish: []vm.Port{{Guest: 80, Host: 8080}, {Guest: 443, Host: 8443, HostIP: "100.64.0.5"}}}, OS: "ubuntu-24.04", VCPUs: 2},
 		} {
 			t.Run(name, func(t *testing.T) {
 				data, err := render(spec)
@@ -78,17 +78,17 @@ func TestConfig(t *testing.T) {
 		}
 	})
 	t.Run("unsupported_os", func(t *testing.T) {
-		spec := sandbox.DefaultSpec()
+		spec := vm.DefaultSpec()
 		spec.OS = "unknown-1"
-		if _, err := render(spec); !errors.Is(err, sandbox.ErrUnsupported) {
+		if _, err := render(spec); !errors.Is(err, vm.ErrUnsupported) {
 			t.Fatalf("got %v", err)
 		}
 	})
 	t.Run("canonical_spec", func(t *testing.T) {
-		a := sandbox.DefaultSpec()
+		a := vm.DefaultSpec()
 		b := a
-		a.Network.Publish = []sandbox.Port{{Guest: 443, Host: 8443}, {Guest: 80, Host: 8080}}
-		b.Network.Publish = []sandbox.Port{{Guest: 80, Host: 8080, HostIP: "127.0.0.1"}, {Guest: 443, Host: 8443, HostIP: "127.0.0.1"}}
+		a.Network.Publish = []vm.Port{{Guest: 443, Host: 8443}, {Guest: 80, Host: 8080}}
+		b.Network.Publish = []vm.Port{{Guest: 80, Host: 8080, HostIP: "127.0.0.1"}, {Guest: 443, Host: 8443, HostIP: "127.0.0.1"}}
 		if !reflect.DeepEqual(normalize(a), normalize(b)) {
 			t.Fatal("equivalent configurations differ")
 		}

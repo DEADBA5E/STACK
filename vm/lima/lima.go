@@ -16,7 +16,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/DEADBA5E/stack/sandbox"
+	"github.com/DEADBA5E/stack/vm"
 	"github.com/cockroachdb/errors"
 )
 
@@ -25,14 +25,14 @@ type Backend struct {
 	limactl string
 }
 
-var _ sandbox.Backend = (*Backend)(nil)
+var _ vm.VM = (*Backend)(nil)
 
 func New(home string) (*Backend, error) {
 	if runtime.GOOS != "darwin" {
-		return nil, errors.Wrap(sandbox.ErrUnsupported, "Lima backend currently requires macOS with VZ")
+		return nil, errors.Wrap(vm.ErrUnsupported, "Lima backend currently requires macOS with VZ")
 	}
 	if home == "" {
-		return nil, errors.Wrap(sandbox.ErrInvalid, "dedicated Lima home is required")
+		return nil, errors.Wrap(vm.ErrInvalid, "dedicated Lima home is required")
 	}
 	path, err := filepath.Abs(home)
 	if err != nil {
@@ -52,7 +52,7 @@ func New(home string) (*Backend, error) {
 	if len(entries) != 0 {
 		marker, err := os.ReadFile(filepath.Join(path, ".stack"))
 		if err != nil || string(marker) != "stack-lima-v1\n" {
-			return nil, errors.Wrap(sandbox.ErrConflict, "Lima home is not owned by stack; use a new directory")
+			return nil, errors.Wrap(vm.ErrConflict, "Lima home is not owned by stack; use a new directory")
 		}
 	} else if err := os.WriteFile(filepath.Join(path, ".stack"), []byte("stack-lima-v1\n"), 0600); err != nil {
 		return nil, err
@@ -115,8 +115,8 @@ func (b *Backend) command(ctx context.Context, args ...string) ([]byte, error) {
 
 func (b *Backend) metadata(name string) string { return filepath.Join(b.home, "_stack", name+".json") }
 
-func normalize(spec sandbox.Spec) sandbox.Spec {
-	spec.Network.Publish = append([]sandbox.Port(nil), spec.Network.Publish...)
+func normalize(spec vm.Spec) vm.Spec {
+	spec.Network.Publish = append([]vm.Port(nil), spec.Network.Publish...)
 	for i := range spec.Network.Publish {
 		if spec.Network.Publish[i].HostIP == "" {
 			spec.Network.Publish[i].HostIP = "127.0.0.1"
@@ -126,11 +126,11 @@ func normalize(spec sandbox.Spec) sandbox.Spec {
 	return spec
 }
 
-func (b *Backend) readSpec(name string) (sandbox.Spec, error) {
-	var spec sandbox.Spec
+func (b *Backend) readSpec(name string) (vm.Spec, error) {
+	var spec vm.Spec
 	data, err := os.ReadFile(b.metadata(name))
 	if os.IsNotExist(err) {
-		return spec, sandbox.ErrNotFound
+		return spec, vm.ErrNotFound
 	}
 	if err != nil {
 		return spec, err
@@ -139,12 +139,12 @@ func (b *Backend) readSpec(name string) (sandbox.Spec, error) {
 	return spec, err
 }
 
-func (b *Backend) instances(ctx context.Context) (map[string]sandbox.State, error) {
+func (b *Backend) instances(ctx context.Context) (map[string]vm.State, error) {
 	out, err := b.command(ctx, "list", "--json")
 	if err != nil {
 		return nil, err
 	}
-	result := map[string]sandbox.State{}
+	result := map[string]vm.State{}
 	dec := json.NewDecoder(bytes.NewReader(out))
 	for {
 		var item struct {
@@ -156,100 +156,100 @@ func (b *Backend) instances(ctx context.Context) (map[string]sandbox.State, erro
 		} else if err != nil {
 			return nil, err
 		}
-		state := sandbox.Unknown
+		state := vm.Unknown
 		switch item.Status {
 		case "Running":
-			state = sandbox.Running
+			state = vm.Running
 		case "Stopped":
-			state = sandbox.Stopped
+			state = vm.Stopped
 		}
 		result[item.Name] = state
 	}
 	return result, nil
 }
 
-func (b *Backend) inspect(ctx context.Context, name string) (sandbox.Instance, error) {
+func (b *Backend) inspect(ctx context.Context, name string) (vm.Instance, error) {
 	spec, err := b.readSpec(name)
 	if err != nil {
-		return sandbox.Instance{}, err
+		return vm.Instance{}, err
 	}
 	instances, err := b.instances(ctx)
 	if err != nil {
-		return sandbox.Instance{}, err
+		return vm.Instance{}, err
 	}
 	state, exists := instances[name]
 	if !exists {
-		return sandbox.Instance{}, sandbox.ErrNotFound
+		return vm.Instance{}, vm.ErrNotFound
 	}
-	return sandbox.Instance{Name: name, Spec: spec, State: state}, nil
+	return vm.Instance{Name: name, Spec: spec, State: state}, nil
 }
 
-func (b *Backend) Create(ctx context.Context, name string, spec sandbox.Spec) (sandbox.Instance, error) {
-	if err := sandbox.ValidateName(name); err != nil {
-		return sandbox.Instance{}, err
+func (b *Backend) Create(ctx context.Context, name string, spec vm.Spec) (vm.Instance, error) {
+	if err := vm.ValidateName(name); err != nil {
+		return vm.Instance{}, err
 	}
 	if err := spec.Validate(); err != nil {
-		return sandbox.Instance{}, err
+		return vm.Instance{}, err
 	}
 	unlock, err := b.lock(ctx)
 	if err != nil {
-		return sandbox.Instance{}, err
+		return vm.Instance{}, err
 	}
 	defer unlock()
 	existing, err := b.readSpec(name)
 	if err == nil {
 		if !reflect.DeepEqual(normalize(existing), normalize(spec)) {
-			return sandbox.Instance{}, sandbox.ErrConflict
+			return vm.Instance{}, vm.ErrConflict
 		}
-		if vm, err := b.inspect(ctx, name); err == nil {
-			return vm, nil
-		} else if !errors.Is(err, sandbox.ErrNotFound) {
-			return sandbox.Instance{}, err
+		if instance, err := b.inspect(ctx, name); err == nil {
+			return instance, nil
+		} else if !errors.Is(err, vm.ErrNotFound) {
+			return vm.Instance{}, err
 		}
-	} else if !errors.Is(err, sandbox.ErrNotFound) {
-		return sandbox.Instance{}, err
+	} else if !errors.Is(err, vm.ErrNotFound) {
+		return vm.Instance{}, err
 	}
 	config, err := render(spec)
 	if err != nil {
-		return sandbox.Instance{}, err
+		return vm.Instance{}, err
 	}
 	states, err := b.instances(ctx)
 	if err != nil {
-		return sandbox.Instance{}, err
+		return vm.Instance{}, err
 	}
 	if _, exists := states[name]; exists {
-		return sandbox.Instance{}, errors.Wrap(sandbox.ErrConflict, "unowned instance")
+		return vm.Instance{}, errors.Wrap(vm.ErrConflict, "unowned instance")
 	}
 	data, err := json.Marshal(spec)
 	if err != nil {
-		return sandbox.Instance{}, err
+		return vm.Instance{}, err
 	}
 	if err := writeAtomic(b.metadata(name), data); err != nil {
-		return sandbox.Instance{}, err
+		return vm.Instance{}, err
 	}
 	configPath := filepath.Join(b.home, "_stack", name+".yaml")
 	if err := writeAtomic(configPath, config); err != nil {
-		return sandbox.Instance{}, err
+		return vm.Instance{}, err
 	}
 	if _, err := b.command(ctx, "create", "--name="+name, configPath); err != nil {
-		return sandbox.Instance{}, err
+		return vm.Instance{}, err
 	}
 	return b.inspect(ctx, name)
 }
 
-func (b *Backend) Inspect(ctx context.Context, name string) (sandbox.Instance, error) {
-	if err := sandbox.ValidateName(name); err != nil {
-		return sandbox.Instance{}, err
+func (b *Backend) Inspect(ctx context.Context, name string) (vm.Instance, error) {
+	if err := vm.ValidateName(name); err != nil {
+		return vm.Instance{}, err
 	}
 	unlock, err := b.lock(ctx)
 	if err != nil {
-		return sandbox.Instance{}, err
+		return vm.Instance{}, err
 	}
 	defer unlock()
 	return b.inspect(ctx, name)
 }
 
-func (b *Backend) List(ctx context.Context) ([]sandbox.Instance, error) {
+func (b *Backend) List(ctx context.Context) ([]vm.Instance, error) {
 	unlock, err := b.lock(ctx)
 	if err != nil {
 		return nil, err
@@ -259,29 +259,29 @@ func (b *Backend) List(ctx context.Context) ([]sandbox.Instance, error) {
 	if err != nil {
 		return nil, err
 	}
-	result := []sandbox.Instance{}
+	result := []vm.Instance{}
 	for name, state := range states {
 		spec, err := b.readSpec(name)
-		if errors.Is(err, sandbox.ErrNotFound) {
+		if errors.Is(err, vm.ErrNotFound) {
 			continue
 		}
 		if err != nil {
 			return nil, err
 		}
-		result = append(result, sandbox.Instance{Name: name, Spec: spec, State: state})
+		result = append(result, vm.Instance{Name: name, Spec: spec, State: state})
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].Name < result[j].Name })
 	return result, nil
 }
 
 func (b *Backend) Start(ctx context.Context, name string) error {
-	return b.transition(ctx, name, "start", sandbox.Running)
+	return b.transition(ctx, name, "start", vm.Running)
 }
 func (b *Backend) Stop(ctx context.Context, name string) error {
-	return b.transition(ctx, name, "stop", sandbox.Stopped)
+	return b.transition(ctx, name, "stop", vm.Stopped)
 }
-func (b *Backend) transition(ctx context.Context, name, action string, want sandbox.State) error {
-	if err := sandbox.ValidateName(name); err != nil {
+func (b *Backend) transition(ctx context.Context, name, action string, want vm.State) error {
+	if err := vm.ValidateName(name); err != nil {
 		return err
 	}
 	unlock, err := b.lock(ctx)
@@ -289,11 +289,11 @@ func (b *Backend) transition(ctx context.Context, name, action string, want sand
 		return err
 	}
 	defer unlock()
-	vm, err := b.inspect(ctx, name)
+	instance, err := b.inspect(ctx, name)
 	if err != nil {
 		return err
 	}
-	if vm.State == want {
+	if instance.State == want {
 		return nil
 	}
 	_, err = b.command(ctx, action, name)
@@ -301,7 +301,7 @@ func (b *Backend) transition(ctx context.Context, name, action string, want sand
 }
 
 func (b *Backend) Delete(ctx context.Context, name string) error {
-	if err := sandbox.ValidateName(name); err != nil {
+	if err := vm.ValidateName(name); err != nil {
 		return err
 	}
 	unlock, err := b.lock(ctx)
@@ -309,7 +309,7 @@ func (b *Backend) Delete(ctx context.Context, name string) error {
 		return err
 	}
 	defer unlock()
-	if _, err := b.readSpec(name); errors.Is(err, sandbox.ErrNotFound) {
+	if _, err := b.readSpec(name); errors.Is(err, vm.ErrNotFound) {
 		return nil
 	} else if err != nil {
 		return err
@@ -331,37 +331,37 @@ func (b *Backend) Delete(ctx context.Context, name string) error {
 
 func (b *Backend) Exec(ctx context.Context, name string, args ...string) (string, error) {
 	if len(args) == 0 {
-		return "", errors.Wrap(sandbox.ErrInvalid, "exec requires a command")
+		return "", errors.Wrap(vm.ErrInvalid, "exec requires a command")
 	}
-	if err := sandbox.ValidateName(name); err != nil {
+	if err := vm.ValidateName(name); err != nil {
 		return "", err
 	}
 	unlock, err := b.lock(ctx)
 	if err != nil {
 		return "", err
 	}
-	vm, err := b.inspect(ctx, name)
+	instance, err := b.inspect(ctx, name)
 	unlock()
 	if err != nil {
 		return "", err
 	}
-	if vm.State != sandbox.Running {
-		return "", errors.Wrap(sandbox.ErrConflict, "VM is not running")
+	if instance.State != vm.Running {
+		return "", errors.Wrap(vm.ErrConflict, "VM is not running")
 	}
 	out, err := b.command(ctx, append([]string{"shell", "--workdir=/", name, "--"}, args...)...)
 	return string(out), err
 }
 
-func render(spec sandbox.Spec) ([]byte, error) {
+func render(spec vm.Spec) ([]byte, error) {
 	if spec.OS != "ubuntu-24.04" {
-		return nil, errors.Wrap(sandbox.ErrUnsupported, "OS catalog supports ubuntu-24.04")
+		return nil, errors.Wrap(vm.ErrUnsupported, "OS catalog supports ubuntu-24.04")
 	}
 	arch, digest := "aarch64", "6a61b967ba4a27dd1966f835a67643073ed55c2860ce3dc1cb0517282e6b8bec"
 	imageArch := "arm64"
 	if runtime.GOARCH == "amd64" {
 		arch, imageArch, digest = "x86_64", "amd64", "53fdde898feed8b027d94baa9cfe8229867f330a1d9c49dc7d84465ee7f229f7"
 	} else if runtime.GOARCH != "arm64" {
-		return nil, sandbox.ErrUnsupported
+		return nil, vm.ErrUnsupported
 	}
 	forwards := []map[string]any{}
 	for _, p := range normalize(spec).Network.Publish {

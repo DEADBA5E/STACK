@@ -1,4 +1,4 @@
-package sandbox
+package vm
 
 import (
 	"context"
@@ -9,17 +9,18 @@ import (
 )
 
 var (
-	ErrConflict    = errors.New("sandbox conflict")
-	ErrInvalid     = errors.New("invalid sandbox configuration")
-	ErrNotFound    = errors.New("sandbox not found")
-	ErrUnsupported = errors.New("unsupported sandbox configuration")
+	ErrConflict    = errors.New("VM conflict")
+	ErrInvalid     = errors.New("invalid VM configuration")
+	ErrNotFound    = errors.New("VM not found")
+	ErrUnsupported = errors.New("unsupported VM configuration")
 	identifier     = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 	osIdentifier   = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{0,62}$`)
 )
 
-type Backend interface {
+type VM interface {
 	Create(context.Context, string, Spec) (Instance, error)
 	Delete(context.Context, string) error
+	Exec(context.Context, string, ...string) (string, error)
 	Inspect(context.Context, string) (Instance, error)
 	List(context.Context) ([]Instance, error)
 	Start(context.Context, string) error

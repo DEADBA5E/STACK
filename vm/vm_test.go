@@ -1,4 +1,4 @@
-package sandbox_test
+package vm_test
 
 import (
 	"context"
@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DEADBA5E/stack/sandbox"
-	"github.com/DEADBA5E/stack/sandbox/lima"
+	"github.com/DEADBA5E/stack/vm"
+	"github.com/DEADBA5E/stack/vm/lima"
 	"github.com/cockroachdb/errors"
 )
 
@@ -41,8 +41,8 @@ func newVMFixture(t *testing.T) *lima.Backend {
 			t.Errorf("cleanup list %s: %v", home, err)
 			return
 		}
-		for _, vm := range instances {
-			if err := f.Delete(ctx, vm.Name); err != nil {
+		for _, instance := range instances {
+			if err := f.Delete(ctx, instance.Name); err != nil {
 				t.Errorf("cleanup %s: %v", home, err)
 				return
 			}
@@ -63,18 +63,18 @@ func vmContext(t *testing.T) context.Context {
 	return ctx
 }
 
-func requireVM(t *testing.T, ctx context.Context, f *lima.Backend, spec sandbox.Spec) {
+func requireVM(t *testing.T, ctx context.Context, f *lima.Backend, spec vm.Spec) {
 	t.Helper()
 	got, err := f.Create(ctx, "acceptance", spec)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Name != "acceptance" || got.State != sandbox.Stopped || !reflect.DeepEqual(got.Spec, spec) {
+	if got.Name != "acceptance" || got.State != vm.Stopped || !reflect.DeepEqual(got.Spec, spec) {
 		t.Fatalf("created %+v; want stopped acceptance with %+v", got, spec)
 	}
 }
 
-func requireState(t *testing.T, ctx context.Context, f *lima.Backend, want sandbox.State) {
+func requireState(t *testing.T, ctx context.Context, f *lima.Backend, want vm.State) {
 	t.Helper()
 	got, err := f.Inspect(ctx, "acceptance")
 	if err != nil {
@@ -92,16 +92,16 @@ func TestVMCreation(t *testing.T) {
 	t.Run("lifecycle", func(t *testing.T) {
 		f := newVMFixture(t)
 		ctx := vmContext(t)
-		spec := sandbox.DefaultSpec()
+		spec := vm.DefaultSpec()
 		requireVM(t, ctx, f, spec)
 		requireVM(t, ctx, f, spec)
-		requireState(t, ctx, f, sandbox.Stopped)
+		requireState(t, ctx, f, vm.Stopped)
 		for range 2 {
 			if err := f.Start(ctx, "acceptance"); err != nil {
 				t.Fatal(err)
 			}
 		}
-		requireState(t, ctx, f, sandbox.Running)
+		requireState(t, ctx, f, vm.Running)
 		if _, err := f.Exec(ctx, "acceptance", "sh", "-c", "printf persisted > /var/tmp/stack-acceptance"); err != nil {
 			t.Fatal(err)
 		}
@@ -110,7 +110,7 @@ func TestVMCreation(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		requireState(t, ctx, f, sandbox.Stopped)
+		requireState(t, ctx, f, vm.Stopped)
 		if err := f.Start(ctx, "acceptance"); err != nil {
 			t.Fatal(err)
 		}
@@ -126,7 +126,7 @@ func TestVMCreation(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if _, err := f.Inspect(ctx, "acceptance"); !errors.Is(err, sandbox.ErrNotFound) {
+		if _, err := f.Inspect(ctx, "acceptance"); !errors.Is(err, vm.ErrNotFound) {
 			t.Fatalf("inspect deleted: %v", err)
 		}
 		requireVM(t, ctx, f, spec)
@@ -138,21 +138,21 @@ func TestVMCreation(t *testing.T) {
 		}
 	})
 	t.Run("immutable", func(t *testing.T) {
-		for name, change := range map[string]func(*sandbox.Spec){
-			"cpu":     func(s *sandbox.Spec) { s.VCPUs++ },
-			"disk":    func(s *sandbox.Spec) { s.DiskGB++ },
-			"memory":  func(s *sandbox.Spec) { s.MemoryGB++ },
-			"network": func(s *sandbox.Spec) { s.Network.Publish = []sandbox.Port{{Guest: 80, Host: 8080}} },
-			"os":      func(s *sandbox.Spec) { s.OS = "unknown-1" },
+		for name, change := range map[string]func(*vm.Spec){
+			"cpu":     func(s *vm.Spec) { s.VCPUs++ },
+			"disk":    func(s *vm.Spec) { s.DiskGB++ },
+			"memory":  func(s *vm.Spec) { s.MemoryGB++ },
+			"network": func(s *vm.Spec) { s.Network.Publish = []vm.Port{{Guest: 80, Host: 8080}} },
+			"os":      func(s *vm.Spec) { s.OS = "unknown-1" },
 		} {
 			t.Run(name, func(t *testing.T) {
 				f := newVMFixture(t)
 				ctx := vmContext(t)
-				spec := sandbox.DefaultSpec()
+				spec := vm.DefaultSpec()
 				requireVM(t, ctx, f, spec)
 				changed := spec
 				change(&changed)
-				if _, err := f.Create(ctx, "acceptance", changed); !errors.Is(err, sandbox.ErrConflict) {
+				if _, err := f.Create(ctx, "acceptance", changed); !errors.Is(err, vm.ErrConflict) {
 					t.Fatalf("changed create: %v; want conflict", err)
 				}
 				requireVM(t, ctx, f, spec)
@@ -162,30 +162,30 @@ func TestVMCreation(t *testing.T) {
 	t.Run("empty_lists", func(t *testing.T) {
 		f := newVMFixture(t)
 		ctx := vmContext(t)
-		spec := sandbox.DefaultSpec()
+		spec := vm.DefaultSpec()
 		requireVM(t, ctx, f, spec)
-		spec.Network.Publish = []sandbox.Port{}
+		spec.Network.Publish = []vm.Port{}
 		if _, err := f.Create(ctx, "acceptance", spec); err != nil {
 			t.Fatal(err)
 		}
 	})
 	t.Run("rejected_before_creation", func(t *testing.T) {
 		for name, tc := range map[string]struct {
-			change func(*sandbox.Spec)
+			change func(*vm.Spec)
 			want   error
 		}{
-			"invalid_resources": {change: func(s *sandbox.Spec) { s.VCPUs = 0 }, want: sandbox.ErrInvalid},
-			"unknown_os":        {change: func(s *sandbox.Spec) { s.OS = "unknown-1" }, want: sandbox.ErrUnsupported},
+			"invalid_resources": {change: func(s *vm.Spec) { s.VCPUs = 0 }, want: vm.ErrInvalid},
+			"unknown_os":        {change: func(s *vm.Spec) { s.OS = "unknown-1" }, want: vm.ErrUnsupported},
 		} {
 			t.Run(name, func(t *testing.T) {
 				f := newVMFixture(t)
 				ctx := vmContext(t)
-				spec := sandbox.DefaultSpec()
+				spec := vm.DefaultSpec()
 				tc.change(&spec)
 				if _, err := f.Create(ctx, "acceptance", spec); !errors.Is(err, tc.want) {
 					t.Fatalf("create: %v; want %v", err, tc.want)
 				}
-				if _, err := f.Inspect(ctx, "acceptance"); !errors.Is(err, sandbox.ErrNotFound) {
+				if _, err := f.Inspect(ctx, "acceptance"); !errors.Is(err, vm.ErrNotFound) {
 					t.Fatalf("rejected VM exists: %v", err)
 				}
 			})
@@ -196,13 +196,13 @@ func TestVMCreation(t *testing.T) {
 		ctx := vmContext(t)
 		cancelled, cancel := context.WithCancel(ctx)
 		cancel()
-		if _, err := f.Create(cancelled, "acceptance", sandbox.DefaultSpec()); !errors.Is(err, context.Canceled) {
+		if _, err := f.Create(cancelled, "acceptance", vm.DefaultSpec()); !errors.Is(err, context.Canceled) {
 			t.Fatalf("create: %v; want cancellation", err)
 		}
 		if err := f.Delete(ctx, "acceptance"); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.Inspect(ctx, "acceptance"); !errors.Is(err, sandbox.ErrNotFound) {
+		if _, err := f.Inspect(ctx, "acceptance"); !errors.Is(err, vm.ErrNotFound) {
 			t.Fatalf("cleanup failed: %v", err)
 		}
 	})
@@ -210,7 +210,7 @@ func TestVMCreation(t *testing.T) {
 		f := newVMFixture(t)
 		ctx := vmContext(t)
 		for _, name := range []string{"z-last", "a-first"} {
-			if _, err := f.Create(ctx, name, sandbox.DefaultSpec()); err != nil {
+			if _, err := f.Create(ctx, name, vm.DefaultSpec()); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -219,8 +219,8 @@ func TestVMCreation(t *testing.T) {
 			t.Fatal(err)
 		}
 		names := make([]string, len(got))
-		for i, vm := range got {
-			names[i] = vm.Name
+		for i, instance := range got {
+			names[i] = instance.Name
 		}
 		if !slices.Equal(names, []string{"a-first", "z-last"}) {
 			t.Fatalf("listed %v", names)
