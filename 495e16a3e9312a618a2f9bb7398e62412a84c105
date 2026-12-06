@@ -1,0 +1,36 @@
+{
+  "base": "b3c7511797b97feb8b67cb7a98ee2b3d6ccf75e5",
+  "commit": "651997d3acc00665e0a1bd75cbded3adfedbf37b",
+  "cost_usd": 0.7994207000000001,
+  "findings": [
+    {
+      "file": "vm/network_vm_test.go",
+      "line": 80,
+      "message": "When STACK_TEST_VPN_IP is unset, explicit_ingress falls back to 127.0.0.2. macOS only configures 127.0.0.1 on lo0, so freePort's net.Listen fails and the test calls t.Fatal on the one platform the backend supports. Either skip when the address can't be bound, or document that it needs `ifconfig lo0 alias 127.0.0.2`.",
+      "severity": "advice"
+    },
+    {
+      "file": "vm/lima/lima.go",
+      "line": 183,
+      "message": "The backend's ownership and idempotency logic only runs in the opt-in real-VM tests, so `god test` in CI never covers it. That logic is: Create's spec comparison and unowned-instance conflict, resuming an interrupted creation, Delete's metadata cleanup, and List filtering out unowned VMs. Pointing `limactl` at a small fake would let these paths regress without anyone noticing less easily.",
+      "severity": "advice"
+    },
+    {
+      "file": "vm/vm_test.go",
+      "line": 195,
+      "message": "cancelled_create cancels the context before calling Create, so lock() returns context.Canceled before any metadata is written. The README promises that an interrupted creation can be deleted by name, but this test never exercises that recovery path.",
+      "severity": "advice"
+    },
+    {
+      "file": "cmd/contract/main.go",
+      "line": 0,
+      "message": "The contract generator decides what lands in contract/ review: what it sorts, which exported declarations it filters, and which comments it keeps. It has no tests, so a change to its output could silently change or hide API differences in contract review.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "The change adds the vm package (Spec, validation and the VM interface), a Lima/VZ backend, a contract generator and the repo's god tooling. The library code looks sound. The problems I found are in test coverage and in one opt-in acceptance test that fails on a default macOS setup.",
+  "tree": "495e16a3e9312a618a2f9bb7398e62412a84c105",
+  "version": 1
+}
