@@ -1,0 +1,24 @@
+{
+  "base": "b3c7511797b97feb8b67cb7a98ee2b3d6ccf75e5",
+  "commit": "8925b4a11fc40f3396f27b344a22d3a4c9e75860",
+  "cost_usd": 1.8914304,
+  "findings": [
+    {
+      "file": "gateway/secrets/secrets.go",
+      "line": 229,
+      "message": "The admin secret is the one secret an operator still chooses, and the only check on it is length. It is then hashed with a single unsalted SHA-256, so a 32-character secret that is easy to guess can still be cracked offline from a leaked database. That is what the commit message says can no longer happen. Either check the secret's strength or encoding as well as its length, or narrow the commit message's claim to secrets the gateway generates.",
+      "severity": "advice"
+    },
+    {
+      "file": "gateway/api/secrets.go",
+      "line": 59,
+      "message": "PUT /v1/clients/{id} is now the only way to change a client's scopes, and every PUT issues a new secret. So changing a running client's scopes logs it out until the new secret is delivered. A separate rotate action, or an option to keep the current secret, would keep scope changes from breaking clients.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "The gateway now generates client secrets itself and stores only their hash, treats an inject host with no port as port 80, and stops the proxy from following HTTP(S)_PROXY. The change looks correct and is tested; I found two minor issues worth considering.",
+  "tree": "b3b3f746de84d765d75a30c7229dcf8544525ee9",
+  "version": 1
+}
