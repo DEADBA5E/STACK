@@ -11,6 +11,12 @@ import (
 	"github.com/cockroachdb/errors"
 )
 
+var directTransport = func() *http.Transport {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = nil
+	return transport
+}()
+
 type Proxy struct {
 	Issuer    *oidc.Issuer
 	Secrets   *secrets.Service
@@ -46,13 +52,17 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+	transport := p.Transport
+	if transport == nil {
+		transport = directTransport
+	}
 	reverse := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.Out.Host = ""
 			pr.Out.Header.Del("Proxy-Authorization")
 			pr.Out.Header.Set(injection.Header, injection.Value)
 		},
-		Transport: p.Transport,
+		Transport: transport,
 	}
 	reverse.ServeHTTP(w, r)
 }

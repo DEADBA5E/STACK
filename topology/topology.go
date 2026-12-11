@@ -90,9 +90,6 @@ func (t *Topology) start(ctx context.Context) error {
 	if t.AdminSecret, err = randomSecret(); err != nil {
 		return err
 	}
-	if t.AppSecret, err = randomSecret(); err != nil {
-		return err
-	}
 	gateway := []linux.Mount{{FS: bin, Path: "/srv", ReadOnly: true}, {FS: data, Path: "/data"}}
 	if err := t.boot(ctx, "gateway", gateway, []string{"GATEWAY_ADMIN_SECRET=" + t.AdminSecret, "GATEWAY_MASTER_KEY=" + masterKey}, "-db", "/data/gateway.db"); err != nil {
 		return err
@@ -146,10 +143,11 @@ func (t *Topology) seed(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", errors.Wrap(err, "topology: seed saas key")
 	}
-	in := secrets.PutClientIn{Scopes: []string{secrets.ScopeProxy}, Secret: t.AppSecret}
-	if err := call(ctx, admin, http.MethodPut, GatewayURL+"/v1/clients/app", in, nil); err != nil {
+	var app secrets.Client
+	if err := call(ctx, admin, http.MethodPut, GatewayURL+"/v1/clients/app", secrets.PutClientIn{Scopes: []string{secrets.ScopeProxy}}, &app); err != nil {
 		return "", errors.Wrap(err, "topology: seed app client")
 	}
+	t.AppSecret = app.Secret
 	return secret.Value, nil
 }
 

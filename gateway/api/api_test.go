@@ -48,7 +48,7 @@ func newGateway(t *testing.T) gateway {
 	}
 	service := secrets.New(conn, keys)
 	for id, scopes := range clientScopes {
-		if _, err := service.PutClient(ctx, id, secrets.PutClientIn{Scopes: scopes, Secret: id + "-secret-0123456789"}); err != nil {
+		if _, err := service.PutClientWithSecret(ctx, id, scopes, id+"-secret-0123456789-0123456789-0123"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -97,6 +97,8 @@ func (g gateway) token(t *testing.T, id string) string {
 	return "Bearer " + token
 }
 
+const appSecret = "app-secret-0123456789-0123456789-0123"
+
 func basic(id, secret string) string {
 	return "Basic " + base64.StdEncoding.EncodeToString([]byte(url.QueryEscape(id)+":"+url.QueryEscape(secret)))
 }
@@ -112,14 +114,14 @@ func TestToken(t *testing.T) {
 			wantCode  int
 			wantScope string
 		}{
-			{auth: basic("app", "app-secret-0123456789"), body: "grant_type=client_credentials", name: "basic auth", wantCode: http.StatusOK, wantScope: "proxy"},
-			{body: "grant_type=client_credentials&client_id=app&client_secret=app-secret-0123456789", name: "post auth", wantCode: http.StatusOK, wantScope: "proxy"},
-			{auth: basic("app", "app-secret-0123456789"), body: "grant_type=client_credentials&scope=proxy", name: "requested scope", wantCode: http.StatusOK, wantScope: "proxy"},
-			{auth: basic("app", "app-secret-0123456789"), body: "grant_type=client_credentials&scope=secrets", name: "scope not granted", wantCode: http.StatusBadRequest},
+			{auth: basic("app", appSecret), body: "grant_type=client_credentials", name: "basic auth", wantCode: http.StatusOK, wantScope: "proxy"},
+			{body: "grant_type=client_credentials&client_id=app&client_secret=app-secret-0123456789-0123456789-0123", name: "post auth", wantCode: http.StatusOK, wantScope: "proxy"},
+			{auth: basic("app", appSecret), body: "grant_type=client_credentials&scope=proxy", name: "requested scope", wantCode: http.StatusOK, wantScope: "proxy"},
+			{auth: basic("app", appSecret), body: "grant_type=client_credentials&scope=secrets", name: "scope not granted", wantCode: http.StatusBadRequest},
 			{auth: basic("app", "wrong"), body: "grant_type=client_credentials", name: "wrong secret", wantCode: http.StatusUnauthorized},
 			{auth: basic("nobody", "app-secret-0123456789"), body: "grant_type=client_credentials", name: "unknown client", wantCode: http.StatusUnauthorized},
 			{body: "grant_type=client_credentials", name: "no credentials", wantCode: http.StatusUnauthorized},
-			{auth: basic("app", "app-secret-0123456789"), body: "grant_type=password", name: "other grant", wantCode: http.StatusUnprocessableEntity},
+			{auth: basic("app", appSecret), body: "grant_type=password", name: "other grant", wantCode: http.StatusUnprocessableEntity},
 		}
 		for _, tc := range tests {
 			t.Run(tc.name, func(t *testing.T) {
@@ -136,6 +138,25 @@ func TestToken(t *testing.T) {
 					t.Fatalf("token = %+v, claims %+v, %v; want scope %q", token, claims, err, tc.wantScope)
 				}
 			})
+		}
+	})
+
+	t.Run("issued client secret", func(t *testing.T) {
+		g := newGateway(t)
+		var client secrets.Client
+		if code := g.do(t, http.MethodPut, "/v1/clients/worker", g.token(t, "admin"), "application/json", `{"scopes":["proxy"]}`, &client); code != http.StatusOK || len(client.Secret) < secrets.MinClientSecretLength {
+			t.Fatalf("put client = %d, secret length %d", code, len(client.Secret))
+		}
+		var token api.Token
+		if code := g.do(t, http.MethodPost, "/oauth/token", basic("worker", client.Secret), "application/x-www-form-urlencoded", "grant_type=client_credentials", &token); code != http.StatusOK || token.Scope != "proxy" {
+			t.Fatalf("token with issued secret = %d %+v", code, token)
+		}
+		var rotated secrets.Client
+		if code := g.do(t, http.MethodPut, "/v1/clients/worker", g.token(t, "admin"), "application/json", `{"scopes":["proxy"]}`, &rotated); code != http.StatusOK || rotated.Secret == client.Secret {
+			t.Fatalf("second put = %d; want a new secret", code)
+		}
+		if code := g.do(t, http.MethodPost, "/oauth/token", basic("worker", client.Secret), "application/x-www-form-urlencoded", "grant_type=client_credentials", nil); code != http.StatusUnauthorized {
+			t.Fatalf("token with replaced secret = %d; want 401", code)
 		}
 	})
 
@@ -205,7 +226,7 @@ func TestSecretsAPI(t *testing.T) {
 		}
 		for _, tc := range tests {
 			t.Run(tc.name, func(t *testing.T) {
-				if code := g.do(t, http.MethodPut, "/v1/clients/escalate", tc.token, "application/json", `{"scopes":["keys"],"secret":"client-secret-0123"}`, nil); code != tc.wantCode {
+				if code := g.do(t, http.MethodPut, "/v1/clients/escalate", tc.token, "application/json", `{"scopes":["keys"]}`, nil); code != tc.wantCode {
 					t.Fatalf("status = %d; want %d", code, tc.wantCode)
 				}
 			})
@@ -227,8 +248,8 @@ func TestSecretsAPI(t *testing.T) {
 			{body: `{"value":"k","inject":{"host":"saas:8080","clients":["app"],"format":"Bearer"}}`, method: http.MethodPut, name: "put invalid format", path: "/v1/secrets/saas", wantCode: http.StatusUnprocessableEntity},
 			{body: `{"value":"k"}`, method: http.MethodPut, name: "put invalid name", path: "/v1/secrets/Bad%20Name", wantCode: http.StatusUnprocessableEntity},
 			{body: `{"value":"k2","inject":{"host":"saas:8080","clients":["app"]}}`, method: http.MethodPut, name: "put taken inject host", path: "/v1/secrets/other", wantCode: http.StatusConflict},
-			{body: `{"scopes":["proxy"],"secret":"client-secret-0123"}`, method: http.MethodPut, name: "put client", path: "/v1/clients/worker", wantCode: http.StatusOK},
-			{body: `{"scopes":["root"],"secret":"client-secret-0123"}`, method: http.MethodPut, name: "put client unknown scope", path: "/v1/clients/worker", wantCode: http.StatusUnprocessableEntity},
+			{body: `{"scopes":["proxy"]}`, method: http.MethodPut, name: "put client", path: "/v1/clients/worker", wantCode: http.StatusOK},
+			{body: `{"scopes":["root"]}`, method: http.MethodPut, name: "put client unknown scope", path: "/v1/clients/worker", wantCode: http.StatusUnprocessableEntity},
 			{method: http.MethodDelete, name: "delete", path: "/v1/secrets/saas", wantCode: http.StatusNoContent},
 			{method: http.MethodGet, name: "get deleted", path: "/v1/secrets/saas", wantCode: http.StatusNotFound},
 		}

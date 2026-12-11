@@ -2,11 +2,16 @@ package secrets
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"database/sql"
+	"encoding/base64"
+	"net"
 	"net/textproto"
+	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,10 +21,12 @@ import (
 )
 
 const (
-	ScopeClients = "clients"
-	ScopeKeys    = "keys"
-	ScopeProxy   = "proxy"
-	ScopeSecrets = "secrets"
+	ClientSecretBytes     = 32
+	MinClientSecretLength = 32
+	ScopeClients          = "clients"
+	ScopeKeys             = "keys"
+	ScopeProxy            = "proxy"
+	ScopeSecrets          = "secrets"
 )
 
 var (
@@ -52,13 +59,13 @@ type Secret struct {
 
 type PutClientIn struct {
 	Scopes []string `enum:"clients,keys,proxy,secrets" json:"scopes" minItems:"1"`
-	Secret string   `json:"secret" minLength:"16"`
 }
 
 type Client struct {
 	CreatedAt time.Time `json:"created_at"`
 	ID        string    `json:"id"`
 	Scopes    []string  `json:"scopes"`
+	Secret    string    `doc:"new client secret, returned only when issued" json:"secret,omitempty"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
@@ -88,7 +95,11 @@ func (s *Service) PutSecret(ctx context.Context, name string, in PutSecretIn) (S
 		}
 		params.InjectFormat = sql.NullString{String: in.Inject.Format, Valid: true}
 		params.InjectHeader = sql.NullString{String: textproto.CanonicalMIMEHeaderKey(in.Inject.Header), Valid: true}
-		params.InjectHost = sql.NullString{String: strings.ToLower(in.Inject.Host), Valid: true}
+		host, err := NormalizeHost(in.Inject.Host)
+		if err != nil {
+			return Secret{}, err
+		}
+		params.InjectHost = sql.NullString{String: host, Valid: true}
 	}
 	err = s.tx(ctx, func(q *db.Queries) error {
 		if in.Inject != nil {
@@ -128,12 +139,25 @@ func validInject(in *Inject) error {
 		return errors.Wrap(ErrInvalid, "format must contain %s exactly once")
 	case in.Header == "" || strings.ContainsAny(in.Header, " :\r\n"):
 		return errors.Wrap(ErrInvalid, "header must be a header name")
-	case strings.Contains(in.Host, "/"):
-		return errors.Wrap(ErrInvalid, "host must be host[:port]")
 	case len(in.Clients) == 0:
 		return errors.Wrap(ErrInvalid, "clients must not be empty")
 	}
 	return nil
+}
+
+func NormalizeHost(host string) (string, error) {
+	u, err := url.Parse("http://" + host)
+	if err != nil || u.Host != host || u.Hostname() == "" || u.User != nil {
+		return "", errors.Wrapf(ErrInvalid, "host %q must be host[:port]", host)
+	}
+	port := u.Port()
+	if port == "" {
+		port = "80"
+	}
+	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+		return "", errors.Wrapf(ErrInvalid, "host %q has an invalid port", host)
+	}
+	return net.JoinHostPort(strings.ToLower(u.Hostname()), port), nil
 }
 
 func (s *Service) GetSecret(ctx context.Context, name string) (Secret, error) {
@@ -172,7 +196,11 @@ func (s *Service) DeleteSecret(ctx context.Context, name string) error {
 }
 
 func (s *Service) Injection(ctx context.Context, host, clientID string) (Injection, error) {
-	row, err := db.New(s.conn).FindInjection(ctx, db.FindInjectionParams{ClientID: clientID, InjectHost: sql.NullString{String: strings.ToLower(host), Valid: true}})
+	host, err := NormalizeHost(host)
+	if err != nil {
+		return Injection{}, ErrNotFound
+	}
+	row, err := db.New(s.conn).FindInjection(ctx, db.FindInjectionParams{ClientID: clientID, InjectHost: sql.NullString{String: host, Valid: true}})
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return Injection{}, ErrNotFound
@@ -187,12 +215,27 @@ func (s *Service) Injection(ctx context.Context, host, clientID string) (Injecti
 }
 
 func (s *Service) PutClient(ctx context.Context, id string, in PutClientIn) (Client, error) {
-	for _, scope := range in.Scopes {
+	raw := make([]byte, ClientSecretBytes)
+	if _, err := rand.Read(raw); err != nil {
+		return Client{}, errors.Wrap(err, "secrets: generate client secret")
+	}
+	secret := base64.RawURLEncoding.EncodeToString(raw)
+	client, err := s.PutClientWithSecret(ctx, id, in.Scopes, secret)
+	client.Secret = secret
+	return client, err
+}
+
+func (s *Service) PutClientWithSecret(ctx context.Context, id string, scopes []string, secret string) (Client, error) {
+	if len(secret) < MinClientSecretLength {
+		return Client{}, errors.Wrapf(ErrInvalid, "client secret must be at least %d characters", MinClientSecretLength)
+	}
+	for _, scope := range scopes {
 		if !slices.Contains(Scopes, scope) {
 			return Client{}, errors.Wrapf(ErrInvalid, "unknown scope %q", scope)
 		}
 	}
-	hash := sha256.Sum256([]byte(in.Secret))
+	in := PutClientIn{Scopes: scopes}
+	hash := sha256.Sum256([]byte(secret))
 	q := db.New(s.conn)
 	if err := q.PutClient(ctx, db.PutClientParams{ID: id, Now: db.Now(), Scopes: strings.Join(in.Scopes, " "), SecretHash: hash[:]}); err != nil {
 		return Client{}, errors.Wrap(err, "secrets: put client")

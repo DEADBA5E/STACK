@@ -60,6 +60,9 @@ func TestTopology(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() {
+		if topo == nil {
+			return
+		}
 		if err := topo.Close(); err != nil {
 			t.Error(err)
 		}
@@ -142,7 +145,9 @@ func TestTopology(t *testing.T) {
 	})
 
 	t.Run("restart keeps secrets", func(t *testing.T) {
-		if err := topo.Close(); err != nil {
+		closing := topo
+		topo = nil
+		if err := closing.Close(); err != nil {
 			t.Fatal(err)
 		}
 		restarted, err := Start(ctx, Options{DataDir: data})

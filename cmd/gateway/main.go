@@ -47,7 +47,7 @@ func run(apiAddr, proxyAddr, dsn, issuerURL, adminSecret, masterKey string) erro
 	}
 	service := secrets.New(conn, keys)
 	if adminSecret != "" {
-		if _, err := service.PutClient(ctx, "admin", secrets.PutClientIn{Scopes: []string{secrets.ScopeClients, secrets.ScopeKeys, secrets.ScopeSecrets}, Secret: adminSecret}); err != nil {
+		if _, err := service.PutClientWithSecret(ctx, "admin", []string{secrets.ScopeClients, secrets.ScopeKeys, secrets.ScopeSecrets}, adminSecret); err != nil {
 			return err
 		}
 	}

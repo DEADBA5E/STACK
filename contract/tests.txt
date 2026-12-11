@@ -42,6 +42,7 @@ github.com/DEADBA5E/stack/gateway/api_test
       scope not granted
       unknown client
       wrong secret
+    issued client secret
     jwks verifies tokens
 github.com/DEADBA5E/stack/gateway/db_test
   TestOpen
@@ -74,6 +75,9 @@ github.com/DEADBA5E/stack/gateway/oidc
       reopened issuer
       tampered
       valid
+github.com/DEADBA5E/stack/gateway/proxy
+  TestTransport
+    default ignores proxy environment
 github.com/DEADBA5E/stack/gateway/proxy_test
   TestProxy
     requests
@@ -91,12 +95,28 @@ github.com/DEADBA5E/stack/gateway/secrets_test
       current secret
       rotated out secret
       unknown client
-    unknown scope
+    invalid
+      short secret
+      unknown scope
+  TestNormalizeHost
+    hosts
+      case
+      default port
+      explicit default port
+      ipv6
+      ipv6 default port
+      no hostname
+      path
+      port too large
+      port zero
+      userinfo
   TestSecrets
     delete
     encrypted at rest
     inject host taken
     injection
+      default port matches 80
+      explicit port matches default
       host case
       match
       other client
@@ -105,6 +125,7 @@ github.com/DEADBA5E/stack/gateway/secrets_test
     put
       format without placeholder
       header with colon
+      host gets default port
       host with path
       no clients
       plain

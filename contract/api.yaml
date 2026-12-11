@@ -14,6 +14,9 @@ components:
           type:
             - array
             - "null"
+        secret:
+          description: new client secret, returned only when issued
+          type: string
         updated_at:
           format: date-time
           type: string
@@ -230,12 +233,8 @@ components:
           type:
             - array
             - "null"
-        secret:
-          minLength: 16
-          type: string
       required:
         - scopes
-        - secret
       type: object
     PutSecretIn:
       additionalProperties: false
