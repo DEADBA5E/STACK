@@ -1,0 +1,42 @@
+{
+  "base": "b3c7511797b97feb8b67cb7a98ee2b3d6ccf75e5",
+  "commit": "b04dc7f79e37b8881e35d34bbb1b048f023667c5",
+  "cost_usd": 1.8909901,
+  "findings": [
+    {
+      "file": "gateway/proxy/proxy.go",
+      "line": 55,
+      "message": "When Transport is nil, ReverseProxy uses http.DefaultTransport, which follows HTTP_PROXY/HTTPS_PROXY from the environment. If the gateway runs with those variables set, requests carrying the injected secret go to that other proxy. Default to a Transport with Proxy: nil so secrets only go straight to the matched host.",
+      "severity": "advice"
+    },
+    {
+      "file": "gateway/secrets/secrets.go",
+      "line": 175,
+      "message": "Injection matches the request host string exactly, after lowercasing only. A rule for `saas:80` won't match `http://saas/` (URL.Host is `saas`), and a rule for `saas` won't match `http://saas:80/`. Both get a 403 that is hard to understand. Normalize the default port on both the stored host and the request host.",
+      "severity": "advice"
+    },
+    {
+      "file": "gateway/secrets/secrets.go",
+      "line": 195,
+      "message": "Client secrets are stored as unsalted SHA-256, and the API accepts secrets as short as 16 characters. A leaked database lets anyone brute-force a weak secret offline. Use a salted, slow KDF (bcrypt/argon2id), or require high-entropy, server-generated secrets.",
+      "severity": "advice"
+    },
+    {
+      "file": "topology/topology_test.go",
+      "line": 148,
+      "message": "In \"restart keeps secrets\", `topo` is closed before `Start` runs. If the restart fails, `topo` still points to the closed topology and the deferred Close closes it a second time. That adds misleading t.Error noise on top of the real failure.",
+      "severity": "advice"
+    },
+    {
+      "file": "b04dc7f",
+      "line": 0,
+      "message": "The commit is about 4,700 lines and covers several vertical slices: the OIDC + secrets + proxy demo, a versioned KMS with rotate/rewrap/destroy, and repo tooling (god hooks/CI). Splitting out KMS rotation and the tooling setup would make each piece easier to review and roll back.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "Adds a three-machine demo: a gateway that is an OIDC client-credentials provider, a secrets API, a KMS with key rotation and a proxy that adds credentials, plus the app and saas services and god tooling. I found no blocking bugs. The authz, encryption-at-rest and proxy paths look sound and are tested. The findings are hardening and scope advice.",
+  "tree": "8bf88cf91d136c5f0b004700c1f7badb10440dd9",
+  "version": 1
+}
