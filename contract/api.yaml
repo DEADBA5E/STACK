@@ -1,0 +1,619 @@
+components:
+  schemas:
+    Client:
+      additionalProperties: false
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        id:
+          type: string
+        scopes:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        secret:
+          description: new client secret, returned only when issued
+          type: string
+        updated_at:
+          format: date-time
+          type: string
+      required:
+        - created_at
+        - id
+        - scopes
+        - updated_at
+      type: object
+    Discovery:
+      additionalProperties: false
+      properties:
+        grant_types_supported:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        id_token_signing_alg_values_supported:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        issuer:
+          type: string
+        jwks_uri:
+          type: string
+        scopes_supported:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        token_endpoint:
+          type: string
+        token_endpoint_auth_methods_supported:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+      required:
+        - grant_types_supported
+        - id_token_signing_alg_values_supported
+        - issuer
+        - jwks_uri
+        - scopes_supported
+        - token_endpoint
+        - token_endpoint_auth_methods_supported
+      type: object
+    ErrorDetail:
+      additionalProperties: false
+      properties:
+        location:
+          description: Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id'
+          type: string
+        message:
+          description: Error message text
+          type: string
+        value:
+          description: The value at the given location
+      type: object
+    ErrorModel:
+      additionalProperties: false
+      properties:
+        detail:
+          description: A human-readable explanation specific to this occurrence of the problem.
+          examples:
+            - Property foo is required but is missing.
+          type: string
+        errors:
+          description: Optional list of individual error details
+          items:
+            $ref: "#/components/schemas/ErrorDetail"
+          type:
+            - array
+            - "null"
+        instance:
+          description: A URI reference that identifies the specific occurrence of the problem.
+          examples:
+            - https://example.com/error-log/abc123
+          format: uri
+          type: string
+        status:
+          description: HTTP status code
+          examples:
+            - 400
+          format: int64
+          type: integer
+        title:
+          description: A short, human-readable summary of the problem type. This value should not change between occurrences of the error.
+          examples:
+            - Bad Request
+          type: string
+        type:
+          default: about:blank
+          description: A URI reference to human-readable documentation for the error.
+          examples:
+            - https://example.com/errors/example
+          format: uri
+          type: string
+      type: object
+    Inject:
+      additionalProperties: false
+      properties:
+        clients:
+          description: client ids the proxy injects this secret for
+          items:
+            type: string
+          minItems: 1
+          type:
+            - array
+            - "null"
+        format:
+          default: Bearer %s
+          description: header value, with %s replaced by the secret
+          type: string
+        header:
+          default: Authorization
+          description: request header the proxy sets
+          type: string
+        host:
+          description: upstream host[:port] the proxy injects this secret for
+          minLength: 1
+          type: string
+      required:
+        - clients
+        - host
+      type: object
+    JWK:
+      additionalProperties: false
+      properties:
+        alg:
+          type: string
+        crv:
+          type: string
+        kid:
+          type: string
+        kty:
+          type: string
+        use:
+          type: string
+        x:
+          type: string
+        "y":
+          type: string
+      required:
+        - alg
+        - crv
+        - kid
+        - kty
+        - use
+        - x
+        - "y"
+      type: object
+    JWKS:
+      additionalProperties: false
+      properties:
+        keys:
+          items:
+            $ref: "#/components/schemas/JWK"
+          type:
+            - array
+            - "null"
+      required:
+        - keys
+      type: object
+    Key:
+      additionalProperties: false
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        primary:
+          type: boolean
+        uses:
+          description: secrets and signing keys encrypted with this version
+          format: int64
+          type: integer
+        version:
+          format: int64
+          type: integer
+      required:
+        - created_at
+        - primary
+        - uses
+        - version
+      type: object
+    KeyList:
+      additionalProperties: false
+      properties:
+        keys:
+          items:
+            $ref: "#/components/schemas/Key"
+          type:
+            - array
+            - "null"
+      required:
+        - keys
+      type: object
+    PutClientIn:
+      additionalProperties: false
+      properties:
+        scopes:
+          items:
+            enum:
+              - clients
+              - keys
+              - proxy
+              - secrets
+            type: string
+          minItems: 1
+          type:
+            - array
+            - "null"
+      required:
+        - scopes
+      type: object
+    PutSecretIn:
+      additionalProperties: false
+      properties:
+        inject:
+          $ref: "#/components/schemas/Inject"
+          description: optional proxy injection rule
+        value:
+          minLength: 1
+          type: string
+      required:
+        - value
+      type: object
+    Rewrap:
+      additionalProperties: false
+      properties:
+        primary:
+          description: key version everything is now encrypted with
+          format: int64
+          type: integer
+        rewrapped:
+          description: secrets and signing keys re-encrypted
+          format: int64
+          type: integer
+      required:
+        - primary
+        - rewrapped
+      type: object
+    Secret:
+      additionalProperties: false
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        inject:
+          $ref: "#/components/schemas/Inject"
+        name:
+          type: string
+        updated_at:
+          format: date-time
+          type: string
+        value:
+          type: string
+      required:
+        - created_at
+        - name
+        - updated_at
+        - value
+      type: object
+    Token:
+      additionalProperties: false
+      properties:
+        access_token:
+          type: string
+        expires_in:
+          format: int64
+          type: integer
+        scope:
+          type: string
+        token_type:
+          type: string
+      required:
+        - access_token
+        - expires_in
+        - scope
+        - token_type
+      type: object
+    TokenIn:
+      additionalProperties: false
+      properties:
+        client_id:
+          type: string
+        client_secret:
+          type: string
+        grant_type:
+          enum:
+            - client_credentials
+          type: string
+        scope:
+          description: space separated scopes; defaults to all of the client's
+          type: string
+      required:
+        - grant_type
+      type: object
+  securitySchemes:
+    bearer:
+      bearerFormat: JWT
+      scheme: bearer
+      type: http
+info:
+  title: Gateway
+  version: 0.1.0
+openapi: 3.1.0
+paths:
+  /.well-known/openid-configuration:
+    get:
+      operationId: get-openid-configuration
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Discovery"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Get the OpenID provider configuration
+      tags:
+        - oidc
+  /jwks.json:
+    get:
+      operationId: get-jwks
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JWKS"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Get the token signing keys
+      tags:
+        - oidc
+  /oauth/token:
+    post:
+      operationId: create-token
+      parameters:
+        - description: client_secret_basic credentials
+          in: header
+          name: Authorization
+          schema:
+            description: client_secret_basic credentials
+            type: string
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/TokenIn"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Token"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      summary: Issue an access token with the client credentials grant
+      tags:
+        - oidc
+  /v1/clients/{id}:
+    put:
+      operationId: put-client
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            maxLength: 128
+            pattern: ^[a-z0-9][a-z0-9._-]*$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutClientIn"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Client"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearer:
+            - clients
+      summary: Create or replace an OAuth client
+      tags:
+        - clients
+  /v1/keys:
+    get:
+      operationId: list-keys
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KeyList"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearer:
+            - keys
+      summary: List encryption key versions
+      tags:
+        - keys
+  /v1/keys/rewrap:
+    post:
+      operationId: rewrap-keys
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Rewrap"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearer:
+            - keys
+      summary: Re-encrypt everything with the primary key version
+      tags:
+        - keys
+  /v1/keys/rotate:
+    post:
+      operationId: rotate-key
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Key"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearer:
+            - keys
+      summary: Create a new primary key version for new writes
+      tags:
+        - keys
+  /v1/keys/{version}:
+    delete:
+      operationId: destroy-key
+      parameters:
+        - in: path
+          name: version
+          required: true
+          schema:
+            format: int64
+            minimum: 1
+            type: integer
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearer:
+            - keys
+      summary: Destroy an unused, non-primary key version
+      tags:
+        - keys
+  /v1/secrets/{name}:
+    delete:
+      operationId: delete-secret
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearer:
+            - secrets
+      summary: Delete a secret
+      tags:
+        - secrets
+    get:
+      operationId: get-secret
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Secret"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearer:
+            - secrets
+      summary: Get a secret
+      tags:
+        - secrets
+    put:
+      operationId: put-secret
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            maxLength: 128
+            pattern: ^[a-z0-9][a-z0-9._-]*$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutSecretIn"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Secret"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Error
+      security:
+        - bearer:
+            - secrets
+      summary: Create or replace a secret
+      tags:
+        - secrets
