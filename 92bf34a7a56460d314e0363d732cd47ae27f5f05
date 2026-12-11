@@ -1,0 +1,36 @@
+{
+  "base": "b3c7511797b97feb8b67cb7a98ee2b3d6ccf75e5",
+  "commit": "b14b17911bdc8e68659838620346088ec7213465",
+  "cost_usd": 1.8600636000000002,
+  "findings": [
+    {
+      "file": "gateway/kms/kms.go",
+      "line": 114,
+      "message": "Lock ordering can deadlock with the single SQLite connection (SetMaxOpenConns(1)). Rotate and Destroy hold k.mu.Lock while waiting for the connection, and Rewrap holds the connection in its transaction while calling Encrypt/Decrypt, which need k.mu.RLock. If rotate or destroy runs at the same time as rewrap, both hang until a request context is cancelled, and every other DB user waits behind them. Do the DB write before taking the lock, or hold k.mu for the whole of Rewrap.",
+      "severity": "blocking"
+    },
+    {
+      "file": "gateway/api/secrets.go",
+      "line": 40,
+      "message": "PUT /v1/clients/{id} only requires the `secrets` scope, but it can create a client with the `keys` scope or overwrite the `admin` client's secret. Any holder of `secrets` can therefore give itself key rotate/rewrap/destroy rights and lock out the admin. Either require every scope being granted, or put client management under its own scope.",
+      "severity": "blocking"
+    },
+    {
+      "file": "gateway/secrets/secrets.go",
+      "line": 77,
+      "message": "PUT /v1/secrets/{name} returns a 500 with a raw SQLite error in two cases: a second secret uses an inject.host that another secret already has (inject_host is UNIQUE), or inject.clients lists the same client twice (the secret_clients primary key rejects it). Validate both cases and map them to 409/422, and add tests for them.",
+      "severity": "blocking"
+    },
+    {
+      "file": "b14b179",
+      "line": 0,
+      "message": "The commit is ~4.6k lines in one slice: god/CI setup, the gateway services, KMS rotation, and the go-linux demo topology. Splitting out the tooling setup and the key rotation/KMS work would make each change reviewable and give each its own release note.",
+      "severity": "advice"
+    }
+  ],
+  "reviewed": true,
+  "reviewer": "claude claude-haiku-5-5 claude-opus-5-5",
+  "summary": "Adds the gateway (OIDC client-credentials issuer, encrypted secrets API, key-injecting proxy, versioned KMS), the demo apps, a go-linux topology and the god tooling. The proxy and crypto design hold up, but there are a lock-ordering deadlock in the KMS, a scope escalation in the clients API, and constraint violations that come back as 500s.",
+  "tree": "92bf34a7a56460d314e0363d732cd47ae27f5f05",
+  "version": 1
+}
