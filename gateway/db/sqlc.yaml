@@ -1,0 +1,19 @@
+version: "2"
+sql:
+  - engine: sqlite
+    schema: migrations
+    queries: queries.sql
+    gen:
+      go:
+        package: db
+        out: .
+        emit_empty_slices: true
+        overrides:
+          - db_type: DATETIME
+            go_type:
+              type: Time
+          - db_type: DATETIME
+            nullable: true
+            go_type:
+              type: Time
+              pointer: true
